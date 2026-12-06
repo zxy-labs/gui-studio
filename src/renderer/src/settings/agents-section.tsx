@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IS_MAC, THIS_COMPUTER } from '../../../shared/platform'
+import { THIS_COMPUTER, YOUR_COMPUTER_SENTENCE } from '../../../shared/platform'
 import { shortcutText } from '../../../shared/shortcuts'
 import {
   type AgentHealth,
@@ -167,7 +167,7 @@ const KEEP_AWAKE_SEGMENTS: readonly { value: KeepAwakeMode; label: string }[] = 
   { value: 'always', label: 'Always' },
 ]
 
-const KEEP_AWAKE_DETAIL = `${IS_MAC ? 'Your Mac' : 'Your computer'} stays on while agents work, or the whole time Gui is open. The screen still turns off, and closing the lid still sleeps it.`
+const KEEP_AWAKE_DETAIL = `${YOUR_COMPUTER_SENTENCE} stays on while agents work, or the whole time Gui is open. The screen still turns off, and closing the lid still sleeps it.`
 
 /** What Enter does while the agent works: queue the message, or steer its reply. */
 function WhileWorking({ settings }: { settings: SettingsState }) {

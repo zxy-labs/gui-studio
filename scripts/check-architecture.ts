@@ -93,6 +93,43 @@ function inspect(from: string, value: unknown) {
     else if (typeof child === 'object') inspect(from, child)
   }
 }
+const MAC_WORDING = /\b(?:this|your|the) Mac\b|Reveal in Finder/i
+const MAC_KEYS = /[⌘⌥⌃⇧↵↩⌫⌦⇥]/
+const platformFile = join(source, 'shared', 'platform.ts')
+const shortcutsFile = join(source, 'shared', 'shortcuts.ts')
+
+function copyText(node: { type?: string; value?: unknown }): string | null {
+  if ((node.type === 'StringLiteral' || node.type === 'JSXText') && typeof node.value === 'string')
+    return node.value
+  if (node.type === 'TemplateElement' && node.value && typeof node.value === 'object') {
+    const cooked = (node.value as { cooked?: unknown }).cooked
+    return typeof cooked === 'string' ? cooked : null
+  }
+  return null
+}
+
+function macCopy(file: string, node: unknown): void {
+  if (!node || typeof node !== 'object') return
+  const ast = node as { type?: string; value?: unknown; loc?: { start: { line: number } } }
+  const text = copyText(ast)
+  if (text) {
+    const at = `${name(file)}:${ast.loc?.start.line ?? '?'}`
+    if (file !== platformFile && MAC_WORDING.test(text))
+      failures.push(
+        `${at} says "Mac" or "Finder" to the user; use THIS_COMPUTER, YOUR_COMPUTER, or REVEAL_IN_FILES from src/shared/platform.ts`,
+      )
+    if (file !== shortcutsFile && MAC_KEYS.test(text))
+      failures.push(
+        `${at} draws a Mac key glyph; use acceleratorKeys or shortcutText from src/shared/shortcuts.ts`,
+      )
+  }
+  for (const [key, child] of Object.entries(node)) {
+    if (['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) continue
+    if (Array.isArray(child)) for (const item of child) macCopy(file, item)
+    else macCopy(file, child)
+  }
+}
+
 for (const file of files) graph.set(file, new Set())
 for (const file of files) {
   const tree = parse(readFileSync(file, 'utf8'), {
@@ -100,6 +137,7 @@ for (const file of files) {
     plugins: ['typescript', 'jsx'],
   })
   inspect(file, tree.program)
+  macCopy(file, tree.program)
 }
 
 const visited = new Set<string>()
@@ -170,5 +208,5 @@ if (failures.length) {
   process.exitCode = 1
 } else
   console.log(
-    `Architecture boundaries, spawn, e2e waits, and runtime import cycles checked across ${files.length} TypeScript modules and ${specs.length} e2e specs.`,
+    `Architecture boundaries, spawn, Mac wording, e2e waits, and runtime import cycles checked across ${files.length} TypeScript modules and ${specs.length} e2e specs.`,
   )
