@@ -93,6 +93,62 @@ function inspect(from: string, value: unknown) {
     else if (typeof child === 'object') inspect(from, child)
   }
 }
+const processFile = join(source, 'main', 'process.ts')
+
+function memberName(node: unknown): string | null {
+  if (!node || typeof node !== 'object') return null
+  const ast = node as {
+    type?: string
+    computed?: boolean
+    property?: { type?: string; name?: string }
+  }
+  if (
+    (ast.type !== 'MemberExpression' && ast.type !== 'OptionalMemberExpression') ||
+    ast.computed ||
+    ast.property?.type !== 'Identifier'
+  )
+    return null
+  return ast.property.name ?? null
+}
+
+function expressionOf(node: unknown): unknown {
+  if (!node || typeof node !== 'object') return node
+  const ast = node as { type?: string; expression?: unknown }
+  if (
+    ast.type === 'ChainExpression' ||
+    ast.type === 'ParenthesizedExpression' ||
+    ast.type === 'TSAsExpression' ||
+    ast.type === 'TSNonNullExpression' ||
+    ast.type === 'TSSatisfiesExpression'
+  )
+    return expressionOf(ast.expression)
+  return node
+}
+
+function closesChildStdin(callee: unknown): boolean {
+  const call = expressionOf(callee)
+  const method = memberName(call)
+  if (method !== 'end' && method !== 'write') return false
+  return memberName(expressionOf((call as { object?: unknown }).object)) === 'stdin'
+}
+
+function childStdin(file: string, node: unknown): void {
+  if (file === processFile || !node || typeof node !== 'object') return
+  const ast = node as { type?: string; callee?: unknown; loc?: { start: { line: number } } }
+  if (
+    (ast.type === 'CallExpression' || ast.type === 'OptionalCallExpression') &&
+    closesChildStdin(ast.callee)
+  )
+    failures.push(
+      `${name(file)}:${ast.loc?.start.line ?? '?'} closes or writes a child's stdin itself; use endInput in src/main/process.ts so an early exit is not an uncaught EPIPE`,
+    )
+  for (const [key, child] of Object.entries(node)) {
+    if (['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) continue
+    if (Array.isArray(child)) for (const item of child) childStdin(file, item)
+    else childStdin(file, child)
+  }
+}
+
 for (const file of files) graph.set(file, new Set())
 for (const file of files) {
   const tree = parse(readFileSync(file, 'utf8'), {
@@ -100,6 +156,7 @@ for (const file of files) {
     plugins: ['typescript', 'jsx'],
   })
   inspect(file, tree.program)
+  childStdin(file, tree.program)
 }
 
 const visited = new Set<string>()
@@ -122,7 +179,7 @@ function visit(file: string) {
 }
 for (const file of files) visit(file)
 
-const processModule = join(source, 'main', 'process.ts')
+const processModule = processFile
 for (const file of files) {
   if (file === processModule) continue
   const contents = readFileSync(file, 'utf8')
@@ -170,5 +227,5 @@ if (failures.length) {
   process.exitCode = 1
 } else
   console.log(
-    `Architecture boundaries, spawn, e2e waits, and runtime import cycles checked across ${files.length} TypeScript modules and ${specs.length} e2e specs.`,
+    `Architecture boundaries, spawn, child stdin, e2e waits, and runtime import cycles checked across ${files.length} TypeScript modules and ${specs.length} e2e specs.`,
   )
