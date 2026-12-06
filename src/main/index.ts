@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readlinkSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, stat, symlink } from 'node:fs/promises'
 import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -93,6 +85,7 @@ import { killStoppedAgents } from './agent'
 import { agentHealth } from './agent-status'
 import { agentMenuItems, openCustomAgents } from './agents'
 import { sendUsageBeforeQuit, startAnalytics, track } from './analytics'
+import { replaceFileSync } from './atomic-file'
 import {
   boardIdOf,
   boardRoot,
@@ -251,11 +244,11 @@ function adoptGratData(from: string, to: string) {
     for (const entry of readdirSync(from)) {
       // Stale locks stay behind, and anything Gui already made wins.
       if (entry.startsWith('Singleton') || existsSync(join(to, entry))) continue
-      renameSync(join(from, entry), join(to, entry))
+      replaceFileSync(join(from, entry), join(to, entry))
     }
     const preview = join(to, 'Partitions', 'grat-preview')
     const renamed = join(to, 'Partitions', 'gui-preview')
-    if (existsSync(preview) && !existsSync(renamed)) renameSync(preview, renamed)
+    if (existsSync(preview) && !existsSync(renamed)) replaceFileSync(preview, renamed)
     rmSync(from, { recursive: true, force: true })
   } catch (error) {
     console.error('[gui] could not carry over Grat data', error)
